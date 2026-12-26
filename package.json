@@ -1,0 +1,30 @@
+{
+  "name": "dsh-file-digest",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Maintains a one-line function index of agent-written workspace files, updating after the workspace goes quiet.",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "index.js",
+    "src",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": ">=0.3.0-rc.1 <0.4.0",
+    "node": ">=22.13.0"
+  },
+  "license": "MIT"
+}

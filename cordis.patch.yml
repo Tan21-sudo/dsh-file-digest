@@ -1,0 +1,4 @@
+- insert:
+    - id: file-digest
+      name: dsh-file-digest
+      config: {}

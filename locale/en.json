@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "File digest",
+    "description": "Maintains a one-line function index of agent-written workspace files. Updates after the workspace stays quiet for five minutes; a manual catalog tool scans everything on demand."
+  }
+}
