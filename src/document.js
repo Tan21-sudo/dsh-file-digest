@@ -10,6 +10,7 @@ const LABELS = {
     failedPrefix: '（总结失败：',
     failedSuffix: '）',
     unknownTag: '（位置不明）',
+    recoveredNotice: '（索引曾被移动，备注自旧副本恢复）',
   },
   en: {
     title: 'File digest',
@@ -22,6 +23,7 @@ const LABELS = {
     failedPrefix: '(summary failed: ',
     failedSuffix: ')',
     unknownTag: '(location unknown)',
+    recoveredNotice: '(Index was moved; notes recovered from an old copy)',
   },
 };
 
@@ -54,13 +56,17 @@ function timestamp(now) {
 }
 
 /** Render the plugin-owned auto section: heading, maintainer line, table. */
-export function renderAuto(entries, labels, now) {
+export function renderAuto(entries, labels, now, notice = false) {
   const sorted = [...entries].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   const rows = sorted.map((e) => `| ${escapeCell(e.name)} | ${escapeCell(e.summary)} |`);
-  return [
+  const head = [
     `# ${labels.title}`,
     '',
     `> ${labels.maintainer} · ${labels.updated}: ${timestamp(now)}`,
+  ];
+  if (notice) head.push(`> ${labels.recoveredNotice}`);
+  return [
+    ...head,
     '',
     `| ${labels.fileCol} | ${labels.funcCol} |`,
     '| --- | --- |',
@@ -72,8 +78,8 @@ export function renderAuto(entries, labels, now) {
  * Combine a fresh auto section with the preserved notes of an existing
  * document. Markerless existing content is adopted wholesale as notes.
  */
-export function mergeDoc(existing, entries, labels, now) {
-  const auto = renderAuto(entries, labels, now);
+export function mergeDoc(existing, entries, labels, now, notice = false) {
+  const auto = renderAuto(entries, labels, now, notice);
   const { notes } = parseDoc(existing, labels);
   if (notes == null) {
     return `${auto}\n\n${labels.notesHead}\n\n${labels.notesHint}\n`;

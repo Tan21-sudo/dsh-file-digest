@@ -1,36 +1,38 @@
 import { readdir } from 'node:fs/promises';
-import { join, relative, sep } from 'node:path';
+import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-
-function toRel(root, abs) {
-  return relative(root, abs).split(sep).join('/');
-}
 
 /**
  * Every file under root as sorted relative '/' paths, skipping hidden
  * directories and cfg.excludeDirs. No text filtering (callers apply their own).
+ * A root-level readdir failure propagates (callers must abort before mutating
+ * state); unreadable subdirectories are recorded in report.unreadable and
+ * their subtrees skipped.
  */
-export async function walkAllFiles(root, cfg) {
+export async function walkAllFiles(root, cfg, report) {
   const out = [];
-  async function walk(dir) {
+  async function walk(dir, relDir) {
     let entries;
     try {
       entries = await readdir(dir, { withFileTypes: true });
-    } catch {
+    } catch (e) {
+      if (relDir === '') throw e;
+      report?.unreadable.push(relDir);
       return;
     }
     for (const e of entries) {
       if (e.name.startsWith('.')) continue;
       const abs = join(dir, e.name);
+      const rel = relDir ? relDir + '/' + e.name : e.name;
       if (e.isDirectory()) {
         if (cfg.excludeDirs.includes(e.name)) continue;
-        await walk(abs);
+        await walk(abs, rel);
       } else if (e.isFile()) {
-        out.push(toRel(root, abs));
+        out.push(rel);
       }
     }
   }
-  await walk(root);
+  await walk(root, '');
   return out.sort();
 }
 
@@ -108,7 +110,8 @@ export async function openRegistry(ctx, root) {
       return map.entries();
     },
     async followMoves(root, cfg) {
-      const all = await walkAllFiles(root, cfg);
+      const report = { unreadable: [] };
+      const all = await walkAllFiles(root, cfg, report);
       const present = new Set(all);
       const byBase = new Map();
       for (const rel of all) {
@@ -116,16 +119,26 @@ export async function openRegistry(ctx, root) {
         if (!byBase.has(base)) byBase.set(base, []);
         byBase.get(base).push(rel);
       }
+      const underUnreadable = (rel) =>
+        report.unreadable.some((d) => rel === d || rel.startsWith(d + '/'));
       const moved = [];
       const removed = [];
       const ambiguous = [];
       for (const [rel, rec] of [...map.entries()]) {
-        if (present.has(rel)) continue;
+        if (present.has(rel)) {
+          if (rec.unknown) {
+            const { unknown, ...rest } = rec;
+            await this.put(rel, rest);
+          }
+          continue;
+        }
+        if (underUnreadable(rel)) continue;
         const base = rel.split('/').pop();
         const candidates = byBase.get(base) ?? [];
         if (candidates.length === 1) {
           const to = candidates[0];
-          await this.put(to, rec);
+          const { unknown, ...rest } = rec;
+          await this.put(to, rest);
           await this.delete(rel);
           moved.push({ from: rel, to });
         } else if (candidates.length === 0) {

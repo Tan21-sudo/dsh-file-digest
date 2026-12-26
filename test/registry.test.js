@@ -75,3 +75,23 @@ test('walkAllFiles skips hidden and excluded dirs', async () => {
   const files = await walkAllFiles(root, normalizeConfig({}));
   assert.deepEqual(files, ['a.md', 'sub/d.txt']);
 });
+
+test('I3: unreadable root aborts followMoves without wiping the registry', async () => {
+  const tmp = await mkdtemp(join(tmpdir(), 'fd-'));
+  const blocker = join(tmp, 'blocker');
+  await writeFile(blocker, 'x');
+  const badRoot = join(blocker, 'sub');
+  const reg = await openRegistry(fakeCtx(), badRoot);
+  await reg.put('a.md', { hash: 'h', summary: 's' });
+  await assert.rejects(() => reg.followMoves(badRoot, normalizeConfig({})));
+  assert.deepEqual(reg.get('a.md'), { hash: 'h', summary: 's' });
+});
+
+test('I9: followMoves clears unknown when the file is present at its key', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fd-'));
+  await writeFile(join(root, 'd.md'), 'x');
+  const reg = await openRegistry(fakeCtx(), root);
+  await reg.put('d.md', { hash: 'h', summary: 's', unknown: true });
+  await reg.followMoves(root, normalizeConfig({}));
+  assert.ok(!reg.get('d.md').unknown);
+});
