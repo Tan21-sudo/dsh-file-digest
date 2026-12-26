@@ -28,16 +28,16 @@ export async function summarizeSample(ctx, cfg, name, sample, labels) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
-      const prepared = await ctx.llm.prepareCall({ provider, model }, controller.signal);
+      const prepared = await ctx.llm.prepareCall(
+        { provider, model, maxTokens: 1024, temperature: 0.2 },
+        controller.signal,
+      );
       let text = '';
       let failed = null;
       for await (const chunk of prepared.stream({
-        provider,
-        model,
+        ...prepared.config,
         system,
         messages: [{ role: 'user', content: [{ type: 'text', text: `File: ${name}\n\n${sample}` }] }],
-        maxTokens: 128,
-        temperature: 0.2,
         signal: controller.signal,
       })) {
         if (chunk.type === 'text-delta') {

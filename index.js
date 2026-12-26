@@ -6,7 +6,7 @@ import { runUpdate, isTrackable } from './src/scan.js';
 import { extractWritePaths } from './src/paths.js';
 import { catalogTool } from './src/tool.js';
 
-export const inject = ['tools', 'storage', 'workingDirectory', 'agentDefaultModel', 'llm', 'agents'];
+export const inject = ['tools', 'storage', 'workingDirectory', 'agentDefaultModel', 'llm', 'agents', 'timer'];
 
 export function apply(ctx, rawConfig) {
   const cfg = normalizeConfig(rawConfig);

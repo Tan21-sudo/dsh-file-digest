@@ -95,3 +95,17 @@ test('I9: followMoves clears unknown when the file is present at its key', async
   await reg.followMoves(root, normalizeConfig({}));
   assert.ok(!reg.get('d.md').unknown);
 });
+
+test('I12: kv unit and table names match the storage backend naming rules', async () => {
+  let desc = null;
+  const unit = {
+    async loadAll() { return { tables: {}, global: undefined }; },
+    async putRecord() {}, async deleteRecord() {}, async deleteRecords() {},
+    async setGlobal() {}, async close() {},
+  };
+  const ctx = { storage: { backend: { get: () => ({ kv: { open: async (d) => { desc = d; return unit; } } }) } } };
+  await openRegistry(ctx, 'C:/some/workspace');
+  assert.ok(desc, 'descriptor captured');
+  assert.match(desc.name, /^[a-z][a-z0-9_]*$/);
+  for (const t of desc.tables) assert.match(t, /^[a-z][a-z0-9_]*$/);
+});

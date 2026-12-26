@@ -84,7 +84,7 @@ export function indexDirFor(relPath, cfg) {
  * {hash, summary, unknown?} double as the summary cache.
  */
 export async function openRegistry(ctx, root) {
-  const name = 'file-digest-' + createHash('sha1').update(root).digest('hex').slice(0, 12);
+  const name = 'file_digest_' + createHash('sha1').update(root).digest('hex').slice(0, 12);
   const unit = await ctx.storage.backend.get('json').kv.open({
     name,
     version: 1,

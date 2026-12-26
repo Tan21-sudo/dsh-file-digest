@@ -41,3 +41,33 @@ test('all fail returns placeholder, not throw', async () => {
   const out = await summarizeSample(ctx, cfg, 'f.md', 'body', zh);
   assert.ok(out.startsWith('（总结失败：'));
 });
+
+test('I13: dispatch reuses the prepared config (controls passed to prepareCall)', async () => {
+  let captured = null;
+  let preparedWith = null;
+  const ctx = {
+    agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm' }) },
+    llm: {
+      prepareCall: async (config) => {
+        preparedWith = config;
+        return {
+          config: { ...config, reasoningEffort: 'low' },
+          stream: async function* (options) {
+            captured = options;
+            yield { type: 'text-delta', index: 0, text: '句' };
+            yield { type: 'finish', reason: { kind: 'stop' } };
+          },
+        };
+      },
+    },
+  };
+  const cfg = normalizeConfig({ models: [{ provider: 'a', model: 'm1' }] });
+  await summarizeSample(ctx, cfg, 'f.md', 'body', zh);
+  assert.equal(preparedWith.maxTokens, 1024);
+  assert.equal(preparedWith.temperature, 0.2);
+  assert.equal(captured.maxTokens, 1024);
+  assert.equal(captured.temperature, 0.2);
+  assert.equal(captured.reasoningEffort, 'low', 'materialized effort carried into dispatch');
+  assert.equal(captured.provider, 'a');
+  assert.equal(captured.model, 'm1');
+});
