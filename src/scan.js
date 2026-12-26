@@ -6,6 +6,20 @@ import { walkAllFiles, indexDirFor, matchPattern } from './registry.js';
 import { summarizeSample } from './summarize.js';
 
 /**
+ * Whether a relative path may enter the tracking registry: no hidden or
+ * excluded directory segments, whitelisted text extension, not an excluded
+ * base name. Applied to agent-write pending paths as well as scan walks.
+ */
+export function isTrackable(rel, cfg) {
+  const parts = rel.split('/');
+  if (parts.some((p) => p.startsWith('.'))) return false;
+  if (parts.some((p) => cfg.excludeDirs.includes(p))) return false;
+  if (!isTextFile(rel, cfg)) return false;
+  if (cfg.excludeFiles.includes(parts[parts.length - 1])) return false;
+  return true;
+}
+
+/**
  * Text files under root (or a relative subdirectory), as sorted relative '/'
  * paths. Hidden/excluded directories, non-whitelisted extensions, and
  * excluded base names are skipped.

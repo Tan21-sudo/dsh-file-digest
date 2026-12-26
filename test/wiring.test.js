@@ -10,6 +10,7 @@ const fakeLlm = { prepareCall: async () => ({ stream: async function* () { yield
 function makeFakeCtx(rootRef) {
   const tables = {};
   let closed = false;
+  let openCount = 0;
   const unit = {
     async loadAll() { return { tables, global: undefined }; },
     async putRecord(t, k, v) { (tables[t] ??= {})[k] = v; },
@@ -23,10 +24,11 @@ function makeFakeCtx(rootRef) {
   let armed = null;
   let debounceDisposed = false;
   const ctx = {
-    storage: { backend: { get: () => ({ kv: { open: async () => unit } }) } },
+    storage: { backend: { get: () => ({ kv: { open: async () => { openCount++; return unit; } } }) } },
     agentDefaultModel: { currentSelection: () => ({ provider: 'fake', model: 'fake' }) },
     llm: fakeLlm,
-    workingDirectory: { get: () => rootRef.root },
+    agents: { get: (id) => (id === 'a1' ? { id: 'a1', session: { id: 'a1' } } : undefined) },
+    workingDirectory: { get: (session) => { if (!session) throw new Error('no session'); return rootRef.root; } },
     tools: { register: (t) => { registered.push(t); return () => {}; } },
     debounce: (fn) => { armed = fn; const d = () => {}; d.dispose = () => { debounceDisposed = true; }; return d; },
     effect: (fn) => { disposers.push(fn()); },
@@ -34,18 +36,19 @@ function makeFakeCtx(rootRef) {
     logger: { warn: () => {} },
   };
   return {
-    ctx, handlers, registered, disposers,
+    ctx, handlers, registered, disposers, tables,
     armed: () => armed,
     debounceDisposed: () => debounceDisposed,
     closed: () => closed,
+    openCount: () => openCount,
   };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 25));
 
-function writeResult(f, root, file) {
+function writeResult(f, root, file, name = 'write') {
   f.handlers['tools/result'](
-    { name: 'write', arguments: { file_path: join(root, file) }, agent: { session: {} } },
+    { name, arguments: { file_path: join(root, file) }, agent: { id: 'a1' } },
     { isError: false },
   );
 }
@@ -70,7 +73,7 @@ test('failed result ignored', async () => {
   const f = makeFakeCtx({ root });
   apply(f.ctx, { language: 'zh' });
   f.handlers['tools/result'](
-    { name: 'write', arguments: { file_path: join(root, 'a.md') }, agent: { session: {} } },
+    { name: 'write', arguments: { file_path: join(root, 'a.md') }, agent: { id: 'a1' } },
     { isError: true },
   );
   await flush();
@@ -111,4 +114,49 @@ test('dispose closes registry and disarms', async () => {
   assert.equal(f.handlers['tools/result'], undefined);
   assert.ok(f.debounceDisposed());
   assert.ok(f.closed());
+});
+
+test('I11: exec.agent is an {id} reference; session resolved via ctx.agents', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fd-'));
+  const f = makeFakeCtx({ root });
+  apply(f.ctx, { language: 'zh' });
+  await writeFile(join(root, 'a.md'), 'x');
+  f.handlers['tools/result'](
+    { name: 'write', arguments: { file_path: join(root, 'a.md') }, agent: { id: 'a1' } },
+    { isError: false },
+  );
+  await flush();
+  assert.ok(f.armed(), 'timer armed despite exec.agent having no .session');
+  await f.armed()();
+  const doc = await readFile(join(root, '文件说明.md'), 'utf8');
+  assert.ok(doc.includes('a.md'));
+});
+
+test('I5: concurrent first events open one registry and keep both pendings', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fd-'));
+  const f = makeFakeCtx({ root });
+  apply(f.ctx, { language: 'zh' });
+  await writeFile(join(root, 'a.md'), '1');
+  await writeFile(join(root, 'b.md'), '2');
+  writeResult(f, root, 'a.md');
+  writeResult(f, root, 'b.md');
+  await flush();
+  assert.equal(f.openCount(), 1, 'single kv open');
+  await f.armed()();
+  const doc = await readFile(join(root, '文件说明.md'), 'utf8');
+  assert.ok(doc.includes('a.md'));
+  assert.ok(doc.includes('b.md'));
+});
+
+test('I2: pending respects text whitelist and exclusions', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fd-'));
+  const f = makeFakeCtx({ root });
+  apply(f.ctx, { language: 'zh', excludeFiles: ['文件说明.md', 'README.md'] });
+  writeResult(f, root, 'README.md');
+  writeResult(f, root, 'node_modules/x.md');
+  writeResult(f, root, 'LICENSE');
+  writeResult(f, root, '.hid/y.md');
+  writeResult(f, root, '文件说明.md');
+  await flush();
+  assert.equal(f.armed(), null, 'nothing trackable -> no timer');
 });
